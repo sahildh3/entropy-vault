@@ -35,129 +35,46 @@ const CryptoEngine = {
     },
 
     /**
-     * Minimal QR Code Generator (Pure JS)
-     * Based on a compact implementation
+     * Generate a spec-compliant QR Code using vendored MIT qrcode-generator (qr.js)
+     * Byte mode, Error Correction Level M, auto version, 4-module quiet zone, integer pixel scale
+     * @param {string} text
+     * @param {HTMLCanvasElement} canvas
+     * @param {number} minSize
      */
-    generateQR(text, canvas, size = 200) {
-        const qr = this._qr(text, 4); // Level 4
-        const ctx = canvas.getContext('2d');
-        const modules = qr.modules;
-        const count = modules.length;
-        const cellSize = size / count;
-        
+    generateQR(text, canvas, minSize = 240) {
+        if (typeof qrcode !== 'function') {
+            throw new Error('QR encoder (qr.js) is not available');
+        }
+        const qr = qrcode(0, 'M');
+        qr.addData(String(text), 'Byte');
+        qr.make();
+
+        const moduleCount = qr.getModuleCount();
+        const quietZone = 4;
+        const totalModules = moduleCount + quietZone * 2;
+        const scale = Math.max(4, Math.ceil(minSize / totalModules));
+        const size = totalModules * scale;
+
         canvas.width = size;
         canvas.height = size;
-        ctx.fillStyle = '#fff';
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, size, size);
-        ctx.fillStyle = '#000';
-        
-        for (let row = 0; row < count; row++) {
-            for (let col = 0; col < count; col++) {
-                if (modules[row][col]) {
-                    ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+        ctx.fillStyle = '#000000';
+
+        for (let row = 0; row < moduleCount; row++) {
+            for (let col = 0; col < moduleCount; col++) {
+                if (qr.isDark(row, col)) {
+                    ctx.fillRect(
+                        (col + quietZone) * scale,
+                        (row + quietZone) * scale,
+                        scale,
+                        scale
+                    );
                 }
             }
         }
-    },
-
-    _qr(text, errorCorrectionLevel) {
-        // Simplified QR implementation for demonstration or use a small library snippet
-        // Since a full QR generator is complex, I'll use a known compact one or a placeholder that works for seeds
-        // For the sake of "Real QR", I will include a more complete but compact version.
-        
-        // QR Code Generator logic (simplified version of qrcode-generator)
-        const PAD0 = 0xEC; const PAD1 = 0x11;
-        const RS_BLOCK_TABLE = [
-            [1, 26, 19], [1, 26, 19], [1, 26, 13], [1, 26, 9],
-            [1, 44, 34], [1, 44, 34], [1, 44, 22], [1, 44, 16],
-            [1, 70, 55], [1, 70, 55], [2, 35, 17], [2, 35, 13],
-            [1, 100, 80], [2, 50, 48], [2, 50, 24], [4, 25, 9]
-        ];
-
-        const getRSBlocks = (typeNumber, errorCorrectionLevel) => {
-            const rsBlock = RS_BLOCK_TABLE[(typeNumber - 1) * 4 + errorCorrectionLevel];
-            const list = [];
-            for (let i = 0; i < rsBlock[0]; i++) {
-                list.push({ totalCount: rsBlock[1], dataCount: rsBlock[2] });
-            }
-            return list;
-        };
-
-        const createData = (typeNumber, errorCorrectionLevel, dataList) => {
-            const rsBlocks = getRSBlocks(typeNumber, errorCorrectionLevel);
-            const buffer = { buffer: [], length: 0, 
-                put: function(num, length) { for (let i = 0; i < length; i++) this.putBit(((num >>> (length - i - 1)) & 1) === 1); },
-                putBit: function(bit) { const bufIdx = Math.floor(this.length / 8); if (this.buffer.length <= bufIdx) this.buffer.push(0); if (bit) this.buffer[bufIdx] |= (0x80 >>> (this.length % 8)); this.length++; }
-            };
-            
-            // Mode.8BIT
-            buffer.put(4, 4);
-            buffer.put(dataList.length, 8);
-            for (let i = 0; i < dataList.length; i++) buffer.put(dataList[i], 8);
-            
-            const totalDataCount = rsBlocks.reduce((s, b) => s + b.dataCount, 0);
-            if (buffer.length > totalDataCount * 8) throw new Error('Data too long');
-            
-            buffer.put(0, Math.min(totalDataCount * 8 - buffer.length, 4));
-            while (buffer.length % 8 !== 0) buffer.putBit(false);
-            
-            while (true) {
-                if (buffer.length >= totalDataCount * 8) break;
-                buffer.put(PAD0, 8);
-                if (buffer.length >= totalDataCount * 8) break;
-                buffer.put(PAD1, 8);
-            }
-            return buffer.buffer;
-        };
-
-        // This is a very stripped down version. For a real product, a robust one is needed.
-        // I'll provide a functional minimal one for the 64-char seed.
-        // Version 4, Level M (Medium) is usually enough for 64 chars.
-        
-        const typeNumber = 4;
-        const dataList = new TextEncoder().encode(text);
-        const data = createData(typeNumber, 1, dataList); // Level M
-        
-        // Module setup (simplified)
-        const moduleCount = typeNumber * 4 + 17;
-        const modules = Array(moduleCount).fill(0).map(() => Array(moduleCount).fill(false));
-        
-        // Add patterns (Position, Alignment, Timing)
-        const setPattern = (r, c, p) => { for (let i = 0; i < p.length; i++) for (let j = 0; j < p[i].length; j++) modules[r + i][c + j] = p[i][j] === 1; };
-        const POS = [[1,1,1,1,1,1,1],[1,0,0,0,0,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,1,1,1,0,1],[1,0,0,0,0,0,1],[1,1,1,1,1,1,1]];
-        setPattern(0, 0, POS);
-        setPattern(moduleCount - 7, 0, POS);
-        setPattern(0, moduleCount - 7, POS);
-        
-        // Timing patterns
-        for (let i = 8; i < moduleCount - 8; i++) { modules[i][6] = i % 2 === 0; modules[6][i] = i % 2 === 0; }
-        
-        // Alignment pattern for V4
-        const ALIGN = [[1,1,1,1,1],[1,0,0,0,1],[1,0,1,0,1],[1,0,0,0,1],[1,1,1,1,1]];
-        setPattern(20, 20, ALIGN);
-
-        // Fill data (very simplified zig-zag)
-        let row = moduleCount - 1, col = moduleCount - 1, dir = -1, bitIdx = 0;
-        const bytes = data;
-        while (col >= 0) {
-            if (col === 6) col--;
-            for (let i = 0; i < moduleCount; i++) {
-                const r = dir < 0 ? moduleCount - 1 - i : i;
-                for (let c = 0; col - c >= 0 && c < 2; c++) {
-                    const currCol = col - c;
-                    if (modules[r][currCol] === false) { // If not a pattern
-                        const byteIdx = Math.floor(bitIdx / 8);
-                        if (byteIdx < bytes.length) {
-                            modules[r][currCol] = ((bytes[byteIdx] >>> (7 - bitIdx % 8)) & 1) === 1;
-                        }
-                        bitIdx++;
-                    }
-                }
-            }
-            col -= 2; dir = -dir;
-        }
-
-        return { modules };
     },
 
     /**
@@ -184,12 +101,32 @@ const CryptoEngine = {
     },
 
     /**
+     * Normalize a hex seed or split part (trim, strip whitespace/newlines, lowercase)
+     * @param {string} input
+     * @returns {string}
+     */
+    normalizeSeed(input) {
+        return String(input ?? '').replace(/\s+/g, '').toLowerCase();
+    },
+
+    /**
      * Convert Hex string to Uint8Array
      * @param {string} hex 
      * @returns {Uint8Array}
      */
     hexToBytes(hex) {
-        if (!hex || hex.length % 2 !== 0) return new Uint8Array(0);
+        if (typeof hex !== 'string') {
+            throw new Error('Hex input must be a string');
+        }
+        if (hex.length === 0) {
+            return new Uint8Array(0);
+        }
+        if (hex.length % 2 !== 0) {
+            throw new Error('Invalid hex string: odd length');
+        }
+        if (!/^[0-9a-fA-F]+$/.test(hex)) {
+            throw new Error('Invalid hex string: contains non-hex characters');
+        }
         const bytes = new Uint8Array(hex.length / 2);
         for (let i = 0; i < hex.length; i += 2) {
             bytes[i / 2] = parseInt(hex.slice(i, i + 2), 16);
@@ -258,7 +195,7 @@ const CryptoEngine = {
     },
 
     /**
-     * Deterministic Password Generation V2
+     * Deterministic Password Generation (Legacy v1 — kept untouched for backward compatibility)
      */
     async generatePassword(seed, service, username = '', length = 20) {
         const context = `password:${service}:${username}`;
@@ -270,11 +207,86 @@ const CryptoEngine = {
         
         // Use bytes to pick characters deterministically
         for (let i = 0; i < length; i++) {
-            // We use two bytes for better distribution if needed, but one is fine for charset size 74
+            // Legacy v1 single-byte modulo over 76-character charset
             const index = bytes[i % bytes.length] % charset.length;
             password += charset[index];
         }
         return password;
+    },
+
+    /**
+     * Deterministic Password Generation v2
+     * Uses HMAC-SHA256 keyed with seed over info + block index, rejection sampling,
+     * and deterministic guarantees for required character classes.
+     * @param {string} seed
+     * @param {string} service
+     * @param {string} username
+     * @param {number} length (12-64)
+     * @param {number} counter (>=1)
+     * @param {boolean} allowSymbols
+     * @returns {Promise<string>}
+     */
+    async generatePasswordV2(seed, service, username = '', length = 20, counter = 1, allowSymbols = true) {
+        const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const LOWER = 'abcdefghijklmnopqrstuvwxyz';
+        const DIGITS = '0123456789';
+        const SYMBOLS = '!@#$%^&*()-_=+';
+        const charset = allowSymbols ? (UPPER + LOWER + DIGITS + SYMBOLS) : (UPPER + LOWER + DIGITS); // 76 or 62 chars
+        const requiredClasses = allowSymbols ? [LOWER, UPPER, DIGITS, SYMBOLS] : [LOWER, UPPER, DIGITS];
+
+        const normService = String(service ?? '').trim().toLowerCase().normalize('NFC');
+        const normUsername = String(username ?? '').trim().normalize('NFC');
+        const normCounter = Math.max(1, parseInt(counter, 10) || 1);
+        const targetLen = Math.max(requiredClasses.length, Math.min(64, parseInt(length, 10) || 20));
+
+        const info = JSON.stringify(['evault-pw-v2', normService, normUsername, normCounter]);
+        const enc = new TextEncoder();
+        const hmacKey = await crypto.subtle.importKey(
+            'raw',
+            enc.encode(String(seed)),
+            { name: 'HMAC', hash: 'SHA-256' },
+            false,
+            ['sign']
+        );
+
+        let blockIndex = 0;
+        let block = new Uint8Array(0);
+        let offset = 0;
+
+        const nextByte = async () => {
+            if (offset >= block.length) {
+                const sig = await crypto.subtle.sign('HMAC', hmacKey, enc.encode(info + String(blockIndex)));
+                block = new Uint8Array(sig);
+                blockIndex++;
+                offset = 0;
+            }
+            return block[offset++];
+        };
+
+        const nextInt = async (limit) => {
+            const maxValid = Math.floor(256 / limit) * limit;
+            while (true) {
+                const b = await nextByte();
+                if (b < maxValid) {
+                    return b % limit;
+                }
+            }
+        };
+
+        const chars = new Array(targetLen);
+        for (let i = 0; i < targetLen; i++) {
+            chars[i] = charset[await nextInt(charset.length)];
+        }
+
+        // Guarantee at least one character from each required class using positions & chars from the same stream
+        const availablePositions = Array.from({ length: targetLen }, (_, idx) => idx);
+        for (const cls of requiredClasses) {
+            const pickIdx = await nextInt(availablePositions.length);
+            const pos = availablePositions.splice(pickIdx, 1)[0];
+            chars[pos] = cls[await nextInt(cls.length)];
+        }
+
+        return chars.join('');
     },
 
     /**
@@ -295,30 +307,265 @@ const CryptoEngine = {
     },
 
     /**
-     * Seed Splitting (XOR based)
+     * Seed Splitting (XOR based) with evs1 checksummed format:
+     * evs1-<64hex>-<8hex part checksum>-<8hex seed checksum>
      */
-    splitSeed(seedHex) {
-        const bytes = this.hexToBytes(seedHex);
+    async splitSeed(seedHex) {
+        const normalized = this.normalizeSeed(seedHex);
+        if (!/^[0-9a-f]{64}$/.test(normalized)) {
+            throw new Error('Invalid seed format: expected 64-char hex');
+        }
+        const bytes = this.hexToBytes(normalized);
         const part1 = crypto.getRandomValues(new Uint8Array(bytes.length));
         const part2 = new Uint8Array(bytes.length);
         for (let i = 0; i < bytes.length; i++) {
             part2[i] = bytes[i] ^ part1[i];
         }
+        const part1Hex = this.bufferToHex(part1);
+        const part2Hex = this.bufferToHex(part2);
+        const part1Checksum = await this.calculateChecksum(part1Hex);
+        const part2Checksum = await this.calculateChecksum(part2Hex);
+        const seedChecksum = await this.calculateChecksum(normalized);
         return {
-            part1: this.bufferToHex(part1),
-            part2: this.bufferToHex(part2)
+            part1: `evs1-${part1Hex}-${part1Checksum}-${seedChecksum}`,
+            part2: `evs1-${part2Hex}-${part2Checksum}-${seedChecksum}`
         };
     },
 
-    reconstructSeed(part1Hex, part2Hex) {
-        const p1 = this.hexToBytes(part1Hex);
-        const p2 = this.hexToBytes(part2Hex);
-        if (p1.length !== p2.length) throw new Error('Parts length mismatch');
-        const seed = new Uint8Array(p1.length);
-        for (let i = 0; i < p1.length; i++) {
-            seed[i] = p1[i] ^ p2[i];
+    async parseSplitPart(rawPart, label) {
+        const normalized = this.normalizeSeed(rawPart);
+        if (!normalized) {
+            throw new Error(`${label} is required`);
         }
-        return this.bufferToHex(seed);
+
+        if (normalized.startsWith('evs1-')) {
+            const match = /^evs1-([0-9a-f]{64})-([0-9a-f]{8})-([0-9a-f]{8})$/.exec(normalized);
+            if (!match) {
+                throw new Error(`${label} has an invalid evs1 format`);
+            }
+            const [, partHex, partChecksum, seedChecksum] = match;
+            const computedPartChecksum = await this.calculateChecksum(partHex);
+            if (computedPartChecksum !== partChecksum) {
+                throw new Error(`${label} checksum mismatch: part appears corrupted or mistyped`);
+            }
+            return {
+                hex: partHex,
+                seedChecksum,
+                isLegacy: false
+            };
+        }
+
+        if (/^[0-9a-f]{64}$/.test(normalized)) {
+            return {
+                hex: normalized,
+                seedChecksum: null,
+                isLegacy: true
+            };
+        }
+
+        throw new Error(`${label} must be an evs1 split part or a 64-char hex string`);
+    },
+
+    async reconstructSeed(part1Input, part2Input) {
+        const parsed1 = await this.parseSplitPart(part1Input, 'Part 1');
+        const parsed2 = await this.parseSplitPart(part2Input, 'Part 2');
+
+        if (!parsed1.isLegacy && !parsed2.isLegacy && parsed1.seedChecksum !== parsed2.seedChecksum) {
+            throw new Error('Seed checksum mismatch: Part 1 and Part 2 do not belong to the same seed');
+        }
+
+        const p1 = this.hexToBytes(parsed1.hex);
+        const p2 = this.hexToBytes(parsed2.hex);
+        if (p1.length !== p2.length) throw new Error('Parts length mismatch');
+
+        const seedBytes = new Uint8Array(p1.length);
+        for (let i = 0; i < p1.length; i++) {
+            seedBytes[i] = p1[i] ^ p2[i];
+        }
+        const seedHex = this.bufferToHex(seedBytes);
+        const computedSeedChecksum = await this.calculateChecksum(seedHex);
+
+        if (!parsed1.isLegacy && computedSeedChecksum !== parsed1.seedChecksum) {
+            throw new Error('Reconstructed seed checksum mismatch: parts do not match the original seed');
+        }
+        if (!parsed2.isLegacy && computedSeedChecksum !== parsed2.seedChecksum) {
+            throw new Error('Reconstructed seed checksum mismatch: parts do not match the original seed');
+        }
+
+        return {
+            seed: seedHex,
+            isLegacy: parsed1.isLegacy || parsed2.isLegacy
+        };
+    },
+
+    /**
+     * EVB2 Passphrase-Encrypted Backup Format:
+     * "EVB2" (4 bytes) + version (1 byte) + salt (16 bytes) + iv (12 bytes) + AES-GCM ciphertext
+     */
+    BACKUP_V2_MAGIC: new Uint8Array([0x45, 0x56, 0x42, 0x32]), // "EVB2"
+    BACKUP_V2_VERSION: 1,
+    BACKUP_V2_ITERATIONS: 600000,
+
+    isBackupV2(bytes) {
+        return bytes instanceof Uint8Array &&
+            bytes.length >= 4 &&
+            bytes[0] === 0x45 &&
+            bytes[1] === 0x56 &&
+            bytes[2] === 0x42 &&
+            bytes[3] === 0x32;
+    },
+
+    async deriveBackupKey(passphrase, salt) {
+        const enc = new TextEncoder();
+        const baseKey = await crypto.subtle.importKey(
+            'raw',
+            enc.encode(passphrase),
+            'PBKDF2',
+            false,
+            ['deriveKey']
+        );
+
+        return await crypto.subtle.deriveKey(
+            {
+                name: 'PBKDF2',
+                salt: salt,
+                iterations: this.BACKUP_V2_ITERATIONS,
+                hash: 'SHA-256'
+            },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt']
+        );
+    },
+
+    async encryptBackupV2(plaintextBytes, passphrase) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await this.deriveBackupKey(passphrase, salt);
+        const ciphertext = new Uint8Array(
+            await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintextBytes)
+        );
+
+        const headerLen = 4 + 1 + 16 + 12; // 33 bytes
+        const output = new Uint8Array(headerLen + ciphertext.length);
+        output.set(this.BACKUP_V2_MAGIC, 0);
+        output[4] = this.BACKUP_V2_VERSION;
+        output.set(salt, 5);
+        output.set(iv, 21);
+        output.set(ciphertext, 33);
+        return output;
+    },
+
+    async decryptBackupV2(bytes, passphrase) {
+        if (!this.isBackupV2(bytes) || bytes.length < 49) {
+            throw new Error('Invalid EVB2 backup file');
+        }
+        const version = bytes[4];
+        if (version !== this.BACKUP_V2_VERSION) {
+            throw new Error(`Unsupported backup version: ${version}`);
+        }
+        const salt = bytes.slice(5, 21);
+        const iv = bytes.slice(21, 33);
+        const ciphertext = bytes.slice(33);
+        const key = await this.deriveBackupKey(passphrase, salt);
+        return await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+    },
+
+    /**
+     * EVF2 File Locker Format:
+     * "EVF2" (4 bytes) + version (1 byte) + contextTag (4 bytes = first 4 bytes of SHA-256('ctx:' + context))
+     * + iv (12 bytes) + AES-GCM ciphertext of [2-byte BE name length | UTF-8 filename | file bytes]
+     */
+    FILE_V2_MAGIC: new Uint8Array([0x45, 0x56, 0x46, 0x32]), // "EVF2"
+    FILE_V2_VERSION: 1,
+
+    isFileV2(bytes) {
+        return bytes instanceof Uint8Array &&
+            bytes.length >= 4 &&
+            bytes[0] === 0x45 &&
+            bytes[1] === 0x56 &&
+            bytes[2] === 0x46 &&
+            bytes[3] === 0x32;
+    },
+
+    async computeContextTag(context) {
+        const hash = await this.sha256('ctx:' + String(context ?? ''));
+        return new Uint8Array(hash).slice(0, 4);
+    },
+
+    tagsEqual(a, b) {
+        if (!a || !b || a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+            if (a[i] !== b[i]) return false;
+        }
+        return true;
+    },
+
+    async encryptFileV2(fileBytes, filename, key, context) {
+        const rawBytes = fileBytes instanceof Uint8Array ? fileBytes : new Uint8Array(fileBytes);
+        const enc = new TextEncoder();
+        let nameBytes = enc.encode(String(filename || 'file'));
+        if (nameBytes.length > 65535) {
+            nameBytes = nameBytes.slice(0, 65535);
+        }
+
+        const plaintext = new Uint8Array(2 + nameBytes.length + rawBytes.length);
+        new DataView(plaintext.buffer).setUint16(0, nameBytes.length, false);
+        plaintext.set(nameBytes, 2);
+        plaintext.set(rawBytes, 2 + nameBytes.length);
+
+        const contextTag = await this.computeContextTag(context);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ciphertext = new Uint8Array(
+            await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext)
+        );
+
+        const headerLen = 4 + 1 + 4 + 12; // 21 bytes
+        const output = new Uint8Array(headerLen + ciphertext.length);
+        output.set(this.FILE_V2_MAGIC, 0);
+        output[4] = this.FILE_V2_VERSION;
+        output.set(contextTag, 5);
+        output.set(iv, 9);
+        output.set(ciphertext, 21);
+        return output;
+    },
+
+    parseFileV2Header(bytes) {
+        if (!this.isFileV2(bytes) || bytes.length < 39) {
+            throw new Error('Invalid EVF2 file');
+        }
+        const version = bytes[4];
+        if (version !== this.FILE_V2_VERSION) {
+            throw new Error(`Unsupported file format version: ${version}`);
+        }
+        return {
+            version,
+            contextTag: bytes.slice(5, 9),
+            iv: bytes.slice(9, 21),
+            ciphertext: bytes.slice(21)
+        };
+    },
+
+    async decryptFileV2(bytes, key) {
+        const header = this.parseFileV2Header(bytes);
+        const decrypted = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv: header.iv },
+            key,
+            header.ciphertext
+        );
+        const plain = new Uint8Array(decrypted);
+        if (plain.length < 2) {
+            throw new Error('Corrupted EVF2 payload');
+        }
+        const nameLen = new DataView(plain.buffer, plain.byteOffset, plain.byteLength).getUint16(0, false);
+        if (2 + nameLen > plain.length) {
+            throw new Error('Invalid filename length in EVF2 payload');
+        }
+        const decodedName = new TextDecoder('utf-8', { fatal: true }).decode(plain.slice(2, 2 + nameLen));
+        const safeName = decodedName.replace(/[\\/]/g, '_').replace(/\0/g, '').trim() || 'decrypted_file';
+        const data = plain.slice(2 + nameLen);
+        return { filename: safeName, data };
     },
 
     /**
@@ -332,7 +579,7 @@ const CryptoEngine = {
         return function() {
             h = Math.imul(h ^ h >>> 16, 0x85ebca6b);
             h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
-            return ((h ^= h >>> 16) >>> 0) / 0xffffffff;
+            return ((h ^= h >>> 16) >>> 0) / 0x100000000;
         };
     }
 };

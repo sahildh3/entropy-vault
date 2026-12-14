@@ -1,0 +1,23 @@
+{
+  "name": "entropy-vault",
+  "version": "2.1.0",
+  "description": "Deterministic Security Hub powered by image entropy.",
+  "main": "app.js",
+  "scripts": {
+    "start": "serve .",
+    "lint": "eslint ."
+  },
+  "keywords": [
+    "security",
+    "entropy",
+    "vault",
+    "deterministic",
+    "privacy"
+  ],
+  "author": "Entropy Vault Team",
+  "license": "MIT",
+  "devDependencies": {
+    "eslint": "^8.0.0",
+    "serve": "^14.0.0"
+  }
+}

@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Entropy Vault | Deterministic Security</title>
     <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#020617">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
     <link rel="icon" type="image/png" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23020617%22/><path d=%22M50 20 L80 35 V65 L50 80 L20 65 V35 Z%22 fill=%22none%22 stroke=%22%2322d3ee%22 stroke-width=%225%22/></svg>">
 </head>
 <body>
@@ -33,6 +34,7 @@
                             <span class="hint-icon" title="More sources = stronger entropy">?</span>
                         </div>
                         <p class="hint">Combine multiple random sources to generate your unique master seed. This process is fully local and deterministic.</p>
+                        <p class="warning-banner">Use your own unpublished photos/audio. Public images are guessable.</p>
                         <div class="entropy-stats">
                             <div class="stat-item">
                                 <span class="stat-label">Images</span>
@@ -50,9 +52,15 @@
                         <p class="trust-message">🛡 All processing happens locally. Nothing is uploaded.</p>
                     </div>
 
+                    <div class="entry-passphrase-group">
+                        <label for="entry-secret-passphrase">Secret passphrase (optional)</label>
+                        <input type="password" id="entry-secret-passphrase" placeholder="Optional extra secret mixed into seed..." autocomplete="new-password" spellcheck="false">
+                        <p class="field-hint">Never stored. If you enter a passphrase here, you must remember it exactly to reproduce this vault.</p>
+                    </div>
+
                     <div class="image-slots" id="image-slots">
                         <!-- Slots for multi-image mode -->
-                        <div class="slot empty" onclick="document.getElementById('file-input').click()">
+                        <div class="slot empty">
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         </div>
                     </div>
@@ -88,6 +96,24 @@
                             <span>Ghost Memo</span>
                         </button>
                     </div>
+
+                    <div class="card restore-seed-card">
+                        <h3>Restore from seed</h3>
+                        <p class="hint">Restore your vault from a 64-char hex seed or exported JSON.</p>
+                        <div class="input-stack">
+                            <div class="seed-input-row">
+                                <input type="text" id="entry-import-seed-input" placeholder="Paste 64-char hex seed or JSON..." autocomplete="off" spellcheck="false">
+                                <button id="btn-entry-paste-seed" class="btn-outline btn-paste-icon" title="Paste from clipboard" type="button">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
+                                </button>
+                            </div>
+                            <div id="entry-import-validation-msg" class="validation-msg hidden"></div>
+                            <div class="seed-restore-actions">
+                                <button id="btn-entry-import-seed-run" class="btn-primary" type="button">Validate &amp; Load</button>
+                                <button id="btn-entry-scan-qr" class="btn-outline btn-scan-qr hidden" type="button">Scan QR</button>
+                            </div>
+                        </div>
+                    </div>
                     <input type="file" id="file-input" accept="image/*" multiple style="display: none;">
                 </div>
 
@@ -110,22 +136,11 @@
                 <div class="progress-bar">
                     <div id="progress-fill"></div>
                 </div>
-                <canvas id="heatmap-canvas" style="display: none;"></canvas>
             </div>
         </section>
 
         <!-- View 3: Dashboard -->
         <section id="view-dashboard" class="view">
-            <!-- Session Lock Overlay -->
-            <div id="session-lock-overlay" class="hidden">
-                <div class="lock-content">
-                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                    <h2>Session Locked</h2>
-                    <p>Vault is hidden for security.</p>
-                    <button id="btn-unlock" class="btn-primary">Unlock Vault</button>
-                </div>
-            </div>
-
             <header class="app-header">
                 <div class="header-top">
                     <div class="logo-small">
@@ -142,42 +157,50 @@
                 </div>
                 
                 <div class="profile-selector">
-                    <div class="selector-group">
+                    <div class="selector-group profile-selector-group">
                         <div class="label-with-hint">
-                            <label>Context Profile:</label>
+                            <label for="profile-context">Context Profile:</label>
                             <span class="hint-icon" title="Same seed + different context = completely different outputs. Use this to separate personal and work identities.">?</span>
                         </div>
-                        <select id="profile-context">
-                            <option value="personal">Personal</option>
-                            <option value="work">Work</option>
-                            <option value="ghost">Ghost</option>
-                            <option value="custom">Custom...</option>
-                        </select>
+                        <div class="profile-controls">
+                            <select id="profile-context">
+                                <option value="personal">Personal</option>
+                                <option value="work">Work</option>
+                                <option value="ghost">Ghost</option>
+                                <option value="custom">Custom...</option>
+                            </select>
+                            <div id="custom-profile-group" class="custom-profile-row hidden">
+                                <input type="text" id="custom-profile-name" placeholder="Profile name (blank = legacy)" autocomplete="off" spellcheck="false">
+                                <button id="btn-apply-custom-profile" class="btn-copy" type="button">Apply</button>
+                            </div>
+                        </div>
                         <p class="field-hint">Active: <span id="active-context-display">personal</span></p>
                     </div>
-                    <div class="selector-group">
+                    <div class="selector-group secure-mode-controls">
                         <div class="label-with-hint">
                             <label>Secure Mode:</label>
-                            <span class="hint-icon" title="Hides sensitive data and disables copying to prevent shoulder surfing.">?</span>
+                            <span class="hint-icon" title="Blurs sensitive data and disables copying to prevent shoulder surfing.">?</span>
                         </div>
-                        <button id="btn-toggle-secure" class="btn-icon">
+                        <button id="btn-toggle-secure" class="btn-icon" type="button" title="Toggle Secure Mode">
                             <svg id="secure-icon-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                             <svg id="secure-icon-on" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
                         </button>
+                        <button id="btn-reveal-secure" class="btn-reveal hidden" type="button">Reveal for 5 s</button>
                     </div>
                 </div>
 
                 <div class="seed-banner">
                     <div class="seed-info">
-                        <span class="label">Master Seed</span>
+                        <span class="label">Context seed (<span id="banner-context-name">personal</span>)</span>
                         <code id="display-seed" class="sensitive-data">0000...0000</code>
+                        <div class="checksum-prominent">
+                            <span class="checksum-label">Seed Checksum:</span>
+                            <span id="seed-checksum" class="checksum-value">00000000</span>
+                            <span class="hint-icon mini" title="Used to verify master seed integrity">?</span>
+                        </div>
                     </div>
                     <div class="seed-actions">
-                        <div class="checksum-group">
-                            <span id="seed-checksum" class="timer-badge">00000000</span>
-                            <span class="hint-icon mini" title="Used to verify seed integrity">?</span>
-                        </div>
-                        <button id="btn-copy-seed" class="btn-copy">Copy</button>
+                        <button id="btn-copy-seed" class="btn-copy" type="button">Copy master seed</button>
                     </div>
                 </div>
                 <nav class="tab-nav">
@@ -208,25 +231,46 @@
 
                     <div class="card">
                         <div class="card-header">
-                            <h3>Password Profiles V2</h3>
+                            <h3>Password Profiles</h3>
                             <span class="hint-icon" title="Passwords are generated locally and are reproducible using the same seed and service name.">?</span>
                         </div>
                         <p class="hint">Deterministic passwords derived from your seed.</p>
                         <div class="input-stack">
                             <input type="text" id="service-name" placeholder="Service Name (e.g. Gmail)">
                             <input type="text" id="username-context" placeholder="Username (optional)">
+                            <div class="pass-options-row">
+                                <div class="pass-field">
+                                    <label for="pass-algo">Algorithm:</label>
+                                    <select id="pass-algo">
+                                        <option value="v2" selected>v2 (Recommended)</option>
+                                        <option value="v1">Legacy v1</option>
+                                    </select>
+                                </div>
+                                <div class="pass-field">
+                                    <label for="pass-counter">Counter:</label>
+                                    <input type="number" id="pass-counter" min="1" step="1" value="1">
+                                </div>
+                            </div>
+                            <p class="field-hint">Legacy v1 reproduces passwords from older versions.</p>
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="pass-symbols" checked>
+                                <span>Allow symbols</span>
+                            </label>
                             <div class="range-group">
-                                <label>Length: <span id="pass-length-val">20</span></label>
-                                <input type="range" id="pass-length" min="16" max="32" value="20">
+                                <div class="strength-header">
+                                    <label for="pass-length">Length: <span id="pass-length-val">20</span></label>
+                                    <span id="password-strength-label" class="strength-label">~125 bits (Strong)</span>
+                                </div>
+                                <input type="range" id="pass-length" min="12" max="64" value="20">
                             </div>
                             <div class="strength-meter">
-                                <div id="password-strength-bar" class="strength-bar"></div>
+                                <div id="password-strength-bar" class="strength-bar strong"></div>
                             </div>
-                            <button id="btn-gen-password" class="btn-primary">Generate</button>
+                            <button id="btn-gen-password" class="btn-primary" type="button">Generate</button>
                         </div>
                         <div id="password-result" class="result-box hidden">
                             <code id="derived-password" class="sensitive-data">********</code>
-                            <button class="btn-copy-inline">Copy</button>
+                            <button class="btn-copy-inline" type="button">Copy</button>
                         </div>
                     </div>
 
@@ -235,19 +279,22 @@
                         <p class="hint">Deterministic memorable phrase.</p>
                         <div class="input-stack">
                             <div class="selector-group">
-                                <label>Words:</label>
+                                <label for="passphrase-count">Words:</label>
                                 <select id="passphrase-count">
                                     <option value="4">4 Words (Standard)</option>
+                                    <option value="5">5 Words (Strong)</option>
                                     <option value="6">6 Words (High Security)</option>
+                                    <option value="8">8 Words (Maximum)</option>
                                 </select>
                             </div>
                         </div>
                         <div class="passphrase-display">
-                            <div id="passphrase-result">---- ---- ---- ----</div>
-                            <button id="btn-regen-passphrase" class="btn-icon">
+                            <div id="passphrase-result" class="sensitive-data">---- ---- ---- ----</div>
+                            <button id="btn-regen-passphrase" class="btn-icon" type="button">
                                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
                             </button>
                         </div>
+                        <p id="passphrase-entropy-bits" class="field-hint"></p>
                     </div>
 
                     <!-- Trust Panel -->
@@ -283,7 +330,11 @@
                             </button>
                             <div id="encrypt-file-info" class="hidden">
                                 <div id="encrypt-file-list" class="file-list"></div>
-                                <button id="btn-encrypt-file-run" class="btn-primary">Encrypt & Save All</button>
+                                <button id="btn-encrypt-file-run" class="btn-primary" type="button">Encrypt Selected Files</button>
+                            </div>
+                            <div id="encrypt-results-zone" class="hidden input-stack">
+                                <div id="encrypt-results-list" class="file-list"></div>
+                                <button id="btn-encrypt-download-all" class="btn-accent hidden" type="button">Download all</button>
                             </div>
                         </div>
                     </div>
@@ -320,13 +371,13 @@
                             <span class="hint-icon" title="Encrypt short text snippets or notes. Uses AES-GCM with your master seed.">?</span>
                         </div>
                         <div class="text-locker-zone">
-                            <textarea id="text-locker-input" placeholder="Enter text to encrypt or decrypt..."></textarea>
+                            <textarea id="text-locker-input" class="sensitive-data" placeholder="Enter text to encrypt or decrypt..."></textarea>
                             <div class="locker-actions">
                                 <button id="btn-encrypt-text" class="btn-primary">Encrypt</button>
                                 <button id="btn-decrypt-text" class="btn-accent">Decrypt</button>
                             </div>
                             <div id="text-locker-result" class="result-box hidden">
-                                <code id="text-locker-output"></code>
+                                <code id="text-locker-output" class="sensitive-data"></code>
                                 <button class="btn-copy-inline">Copy</button>
                             </div>
                             <div id="text-locker-error" class="hidden error-msg">
@@ -341,7 +392,7 @@
                             <h3>Deterministic Notes</h3>
                             <span class="hint-icon" title="Securely store notes in your browser's local storage, encrypted with your seed.">?</span>
                         </div>
-                        <textarea id="vault-notes" placeholder="Write something private..."></textarea>
+                        <textarea id="vault-notes" class="sensitive-data" placeholder="Write something private..."></textarea>
                         <div class="note-actions">
                             <button id="btn-save-note" class="btn-primary">Save Encrypted</button>
                             <button id="btn-load-note" class="btn-outline">Load</button>
@@ -366,27 +417,40 @@
                         <div class="stego-config">
                             <div class="label-with-hint">
                                 <label>Channel:</label>
-                                <span class="hint-icon mini" title="Blue is more stealthy, Alpha has more capacity">?</span>
+                                <span class="hint-icon mini" title="Blue uses only opaque pixels (alpha=255) for reliability. Alpha has higher capacity on semi-transparent images.">?</span>
                             </div>
                             <select id="stego-channel">
                                 <option value="blue">Blue (Stealth)</option>
                                 <option value="alpha">Alpha (Capacity)</option>
                             </select>
                         </div>
+                        <p id="stego-alpha-hint" class="warning-banner hidden">Many messaging apps strip transparency, which destroys alpha-channel data.</p>
 
-                        <div id="stego-encode-zone">
+                        <div id="stego-encode-zone" class="input-stack">
+                            <input type="file" id="stego-cover-input" accept="image/*" style="display: none;">
+                            <button id="btn-stego-cover-upload" class="btn-outline" type="button">Select cover image</button>
+                            <p id="stego-cover-name" class="field-hint">No cover image selected</p>
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="stego-encrypt-toggle" checked>
+                                <span>Encrypt message with my vault key</span>
+                            </label>
                             <div class="capacity-info">
-                                <span>Max Capacity: <span id="stego-capacity">0</span> chars (≈ total pixels / 8)</span>
+                                <span>Payload: <span id="stego-used-bytes">0</span> / <span id="stego-capacity">0</span> bytes</span>
                             </div>
-                            <textarea id="stego-message" placeholder="Secret message to hide..."></textarea>
-                            <button id="btn-stego-process" class="btn-primary">Embed into Image</button>
+                            <textarea id="stego-message" class="sensitive-data" placeholder="Secret message to hide..."></textarea>
+                            <button id="btn-stego-process" class="btn-primary" type="button">Embed into Image</button>
                         </div>
 
-                        <div id="stego-decode-zone" class="hidden">
+                        <div id="stego-decode-zone" class="input-stack hidden">
                             <p class="hint">Upload a PNG to extract hidden data.</p>
                             <input type="file" id="stego-file-input" accept="image/png" style="display: none;">
-                            <button id="btn-stego-upload" class="btn-outline">Select Stego Image</button>
-                            <button id="btn-stego-decode" class="btn-primary">Extract Message</button>
+                            <button id="btn-stego-upload" class="btn-outline" type="button">Select Stego Image</button>
+                            <p id="stego-decode-name" class="field-hint">No stego PNG selected</p>
+                            <label class="checkbox-row">
+                                <input type="checkbox" id="stego-legacy-v1">
+                                <span>Try legacy v1 format</span>
+                            </label>
+                            <button id="btn-stego-decode" class="btn-primary" type="button">Extract Message</button>
                         </div>
 
                         <div id="stego-result" class="hidden">
@@ -404,6 +468,7 @@
                                     </div>
                                 </div>
                             </div>
+                            <p class="warning-banner">Send as a file/document, not as a photo. Messengers recompress and destroy the message.</p>
                             <a id="btn-download-stego" class="btn-accent" download="ghost_memo.png">Download PNG</a>
                         </div>
                     </div>
@@ -417,17 +482,18 @@
                             <span class="hint-icon" title="⚠ Your seed is never stored. Losing it means permanent data loss. Export it for offline storage.">?</span>
                         </div>
                         <p class="hint">Export your identity for offline storage.</p>
+                        <p class="warning-banner">This is your unencrypted master seed. Anyone who sees it controls your vault.</p>
                         <div class="tool-grid">
                             <button id="btn-export-qr-preview" class="btn-outline">Preview QR</button>
                             <button id="btn-export-json-preview" class="btn-outline">Preview JSON</button>
                         </div>
                         <div id="export-preview-zone" class="hidden">
                             <div id="qr-container" class="hidden">
-                                <canvas id="qr-canvas"></canvas>
+                                <canvas id="qr-canvas" class="sensitive-data"></canvas>
                                 <button id="btn-download-qr" class="btn-accent">Download QR</button>
                             </div>
                             <div id="json-preview-container" class="hidden">
-                                <pre id="json-preview-text"></pre>
+                                <pre id="json-preview-text" class="sensitive-data"></pre>
                                 <button id="btn-download-json" class="btn-accent">Download JSON</button>
                             </div>
                         </div>
@@ -435,16 +501,19 @@
 
                     <div class="card">
                         <h3>Import Seed</h3>
-                        <p class="hint">Restore your vault from a 64-char hex seed.</p>
+                        <p class="hint">Restore your vault from a 64-char hex seed or exported JSON.</p>
                         <div class="input-stack">
-                            <div style="display: flex; gap: 0.5rem;">
-                                <input type="text" id="import-seed-input" placeholder="Enter 64-char hex seed..." style="flex: 1;">
-                                <button id="btn-paste-seed" class="btn-outline" style="padding: 0.5rem;" title="Paste from clipboard">
+                            <div class="seed-input-row">
+                                <input type="text" id="import-seed-input" class="sensitive-data" placeholder="Paste 64-char hex seed or JSON..." autocomplete="off" spellcheck="false">
+                                <button id="btn-paste-seed" class="btn-outline btn-paste-icon" title="Paste from clipboard" type="button">
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
                                 </button>
                             </div>
-                            <div id="import-validation-msg" class="hidden"></div>
-                            <button id="btn-import-seed-run" class="btn-primary">Validate & Load</button>
+                            <div id="import-validation-msg" class="validation-msg hidden"></div>
+                            <div class="seed-restore-actions">
+                                <button id="btn-import-seed-run" class="btn-primary" type="button">Validate &amp; Load</button>
+                                <button id="btn-tools-scan-qr" class="btn-outline btn-scan-qr hidden" type="button">Scan QR</button>
+                            </div>
                         </div>
                     </div>
 
@@ -458,19 +527,19 @@
                         <div id="split-result" class="hidden">
                             <div class="split-part">
                                 <label>Part 1:</label>
-                                <code id="seed-part-1"></code>
+                                <code id="seed-part-1" class="sensitive-data"></code>
                                 <button class="btn-copy-inline">Copy</button>
                             </div>
                             <div class="split-part">
                                 <label>Part 2:</label>
-                                <code id="seed-part-2"></code>
+                                <code id="seed-part-2" class="sensitive-data"></code>
                                 <button class="btn-copy-inline">Copy</button>
                             </div>
                         </div>
                         <div id="reconstruct-zone" class="hidden">
                             <div class="input-stack">
-                                <input type="text" id="reconstruct-part-1" placeholder="Enter Part 1">
-                                <input type="text" id="reconstruct-part-2" placeholder="Enter Part 2">
+                                <input type="text" id="reconstruct-part-1" class="sensitive-data" placeholder="Enter Part 1">
+                                <input type="text" id="reconstruct-part-2" class="sensitive-data" placeholder="Enter Part 2">
                                 <button id="btn-reconstruct-run" class="btn-primary">Reconstruct & Load</button>
                             </div>
                         </div>
@@ -501,7 +570,7 @@
                     <div class="card">
                         <div class="card-header">
                             <h3>About Entropy Vault</h3>
-                            <span class="badge">v1.0.0</span>
+                            <span id="app-version-badge" class="badge">v3.0.0</span>
                         </div>
                         <p class="hint">Entropy Vault is a 100% offline, deterministic security hub. It uses your unique entropy (images, audio) to generate a master seed, which then derives all your passwords, identities, and encryption keys. No data ever leaves your device.</p>
                         
@@ -639,6 +708,7 @@ SOFTWARE.</pre>
         <div class="modal-content">
             <video id="camera-video" autoplay playsinline></video>
             <div class="camera-controls">
+                <p id="camera-scan-hint" class="camera-scan-hint hidden">Point camera at a Vault QR code...</p>
                 <button id="btn-camera-shutter" class="btn-shutter"></button>
                 <button id="btn-camera-close" class="btn-close">Cancel</button>
             </div>
@@ -657,20 +727,41 @@ SOFTWARE.</pre>
         <button id="btn-accept-privacy" class="btn-outline">Understood</button>
     </div>
 
+    <!-- Backup Passphrase Dialog -->
+    <div id="passphrase-modal" class="legal-modal" role="dialog" aria-modal="true" aria-labelledby="passphrase-modal-title">
+        <div class="legal-content dialog-box">
+            <h3 id="passphrase-modal-title">Backup Passphrase</h3>
+            <p id="passphrase-modal-hint" class="hint">Enter a passphrase to protect your backup.</p>
+            <div class="input-stack">
+                <input type="password" id="backup-passphrase-1" placeholder="Enter passphrase..." autocomplete="new-password">
+                <div id="backup-passphrase-confirm-group" class="input-stack">
+                    <input type="password" id="backup-passphrase-2" placeholder="Confirm passphrase..." autocomplete="new-password">
+                </div>
+                <div id="passphrase-modal-error" class="validation-msg error hidden"></div>
+                <div class="dialog-actions">
+                    <button id="btn-passphrase-cancel" class="btn-outline" type="button">Cancel</button>
+                    <button id="btn-passphrase-confirm" class="btn-primary" type="button">Continue</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Dialog -->
+    <div id="confirm-modal" class="legal-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title">
+        <div class="legal-content dialog-box">
+            <h3 id="confirm-modal-title">Confirm Action</h3>
+            <p id="confirm-modal-message" class="hint"></p>
+            <div class="dialog-actions">
+                <button id="btn-confirm-cancel" class="btn-outline" type="button">Skip Existing</button>
+                <button id="btn-confirm-ok" class="btn-primary" type="button">Overwrite</button>
+            </div>
+        </div>
+    </div>
+
     <script src="wordlist.js"></script>
+    <script src="qr.js"></script>
     <script src="crypto.js"></script>
     <script src="stego.js"></script>
     <script src="app.js"></script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js').then(reg => {
-                    console.log('SW registered');
-                }).catch(err => {
-                    console.log('SW failed', err);
-                });
-            });
-        }
-    </script>
 </body>
 </html>
